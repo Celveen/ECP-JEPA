@@ -1,0 +1,81 @@
+# ECP on PushObj and PushT (ResNet world model, GD planner by default).
+# Native planning: planner.ecp.kappa=0 planner.ecp.prop_boost=1. Frozen world model: planner.probe.mode=none.
+# CEM planner: planner.sub_planner.target=planning.cem.CEMPlanner (uses topk / num_samples / opt_steps=10).
+hydra:
+  run:
+    dir: eval_outputs/ecp/${now:%Y%m%d_%H%M%S}
+
+ckpt_base_path: ./checkpoints     # absolute path of a checkpoint dir (hydra.yaml + checkpoints/model_<epoch>.pth)
+model_name: null
+model_epoch: latest
+
+seed: 100                         # episode env seeds are seed * i + 1
+n_evals: 10                       # targets in the chunk file
+segments_order: file              # plan the targets in stored order
+goal_source: segments
+eval_data_path: null              # target chunk (plan_targets.pkl format, scripts/build_targets.py)
+ood_corruption: null              # PushT visual shifts: blur | snp1 | dark (with ood_level)
+ood_level: null
+paired_noise: true                # snp1: noise keyed by episode and call (identical with and without ECP)
+env_kwargs_override: null         # PushT colour shifts, e.g. ++env_kwargs_override.agent_color=Red
+goal_H: 25                        # environment controls (5 model steps of 5 controls)
+n_plot_samples: 0
+decode_for_viz: false
+num_start_frames: 1
+debug_dset_init: False
+wandb_logging: false
+
+objective:
+  _target_: planning.objectives.create_objective_fn
+  alpha: 1
+  base: 2
+  mode: staged                    # terminal objective for the first 5 replans, then all frames
+
+planner:
+  _target_: planning.ecp.ECPMPCPlanner
+  max_iter: 30                    # replans (150 controls)
+  n_taken_actions: 5              # executed controls per replan
+  reuse_actions: true
+
+  adapt:                          # AdaJEPA within-episode update (probe.mode=grad)
+    lr: 5e-4
+    steps: 1
+    optimizer: adam
+    finetune_every: 1
+    replay_buffer: recent5
+    finetune_encoder: true
+    encoder_lr: 1e-5
+    last_layer_only: true
+    encoder_last_layer_only: true
+  probe:
+    mode: grad                    # grad: AdaJEPA | none: frozen world model
+    seed: 0
+
+  ecp:
+    kappa: 2.0                    # stagnation-memory strength (0: memory off)
+    prop_boost: 10.0              # goal reweighting b (1: off)
+    boost_replans: 2              # boost covers the trigger replan and the next 2 (three planning calls)
+    warmup: 10                    # first replan the detector may fire
+    window: 3                     # W, replans
+    gamma_lo: 0.15                # thresholds (PushObj main setting; gamma_lo = gamma_hi / 3)
+    gamma_hi: 0.45
+    beta: 0.25
+    alpha: 1                      # = objective.alpha
+    base: 2                       # = objective.base
+    activation: first_stall       # first_stall | loss_gate
+    gate_window: 3                # loss gate: W_g, replans
+    gate_theta: 0.05              # loss gate: relative-improvement threshold tau_g
+    seed: 0
+
+  sub_planner:
+    target: planning.gd.GDPlanner
+    horizon: 25
+    lr: 0.1
+    sample_type: zero
+    action_noise: 0
+    opt_steps: 100                # GD: 100 Adam steps (cosine schedule); CEM: set to 10
+    topk: 30                      # CEM only
+    num_samples: 200              # CEM only
+    var_scale: 1
+    eval_every: -1
+  name: ecp_pushobj

@@ -1,0 +1,78 @@
+# ECP on the multi-layout point maze (released ResNet world model, GD planner). Needs MuJoCo 2.1.
+# Paper setting: stagnation memory only (prop_boost 1). Frozen: planner.probe.mode=none, first-stall activation,
+# warm-up 7. AdaJEPA: planner.ecp.activation=loss_gate planner.ecp.warmup=4.
+hydra:
+  run:
+    dir: eval_outputs/ecp_maze/${now:%Y%m%d_%H%M%S}
+
+ckpt_base_path: ./checkpoints
+model_name: null
+model_epoch: latest
+
+seed: 100
+n_evals: 100
+goal_source: maze_dist            # BFS distance-controlled start/goal on held-out layouts
+eval_data_path: null              # diverse_maze data directory (with val/)
+min_block_radius: 6               # medium routes: 6-9 maze blocks
+max_block_radius: 9
+env_kwargs_override:
+  action_repeat: 4                # each control is repeated 4 times
+goal_H: 25
+n_plot_samples: 0
+decode_for_viz: false
+num_start_frames: 1
+debug_dset_init: False
+wandb_logging: false
+
+objective:
+  _target_: planning.objectives.create_objective_fn
+  alpha: 1
+  base: 2
+  mode: all
+
+planner:
+  _target_: planning.ecp.ECPMPCPlanner
+  max_iter: 30
+  n_taken_actions: 5
+  reuse_actions: true
+
+  adapt:
+    lr: 5e-4
+    steps: 1
+    optimizer: adam
+    finetune_every: 1
+    replay_buffer: recent5
+    finetune_encoder: true
+    encoder_lr: 1e-5
+    last_layer_only: true
+    encoder_last_layer_only: true
+  probe:
+    mode: none                    # none: frozen | grad: AdaJEPA
+    seed: 0
+
+  ecp:
+    kappa: 2.0
+    prop_boost: 1.0               # memory only
+    boost_replans: 2
+    warmup: 7
+    window: 3
+    gamma_lo: 0.05
+    gamma_hi: 0.15
+    beta: 0.25
+    alpha: 1
+    base: 2
+    activation: first_stall
+    gate_window: 3
+    gate_theta: 0.05
+    seed: 0
+
+  sub_planner:
+    target: planning.gd.GDPlanner
+    horizon: 25
+    lr: 0.1
+    sample_type: zero
+    action_noise: 0
+    var_scale: 1
+    opt_steps: 100
+    eval_every: -1
+  name: ecp_maze

@@ -1,0 +1,60 @@
+# ECP on rope manipulation with a frozen DINO-WM and CEM (one action = one push). Needs PyFleX.
+# One run plans one target (n_evals=1); scripts/run_rope.py runs the target list.
+# Native planning: planner.ecp.kappa=0.
+hydra:
+  run:
+    dir: eval_outputs/ecp_rope/${now:%Y%m%d_%H%M%S}
+
+ckpt_base_path: ./checkpoints
+model_name: null
+model_epoch: latest
+
+seed: 99
+n_evals: 1
+goal_source: file
+goal_file_path: null              # one target (scripts/run_rope.py writes it)
+goal_H: 5
+n_plot_samples: 0
+decode_for_viz: false
+num_start_frames: 1
+debug_dset_init: False
+wandb_logging: false
+action_stats:                     # action normalization of the rope data (dx, dy, dz, rotation)
+  mean: [0.01266330387443304, -0.1220608651638031, -0.0023628182243555784, -0.021762890741229057]
+  std: [2.809385061264038, 2.169008255004883, 0.8589053750038147, 0.8438628911972046]
+
+objective:
+  _target_: planning.objectives.create_objective_fn
+  alpha: 1
+  base: 2
+  mode: last
+
+planner:
+  _target_: planning.rope_ecp.RopeECPPlanner
+  max_iter: 20                    # push budget
+  n_taken_actions: 1              # observe after every push
+  chunk_size: 3                   # pushes optimized per plan
+  success_cd: 0.3                 # stop once the Chamfer distance is below this
+  reuse_actions: true
+  resim_from_start: false
+  episode_seed: 1                 # set per target by scripts/run_rope.py
+  planning_seed: 99
+  ecp:
+    kappa: 2.0
+    warmup_pushes: 5
+    window_pushes: 3
+    gamma_lo: 0.05
+    gamma_hi: 0.15
+    beta: 0.25
+    alpha: 1.0
+    base: 2.0
+    strength: fixed               # unit memory weights
+  sub_planner:
+    target: planning.rope_ecp.ContextCEMPlanner
+    horizon: 3                    # = chunk_size
+    topk: 30
+    num_samples: 300
+    var_scale: 1
+    opt_steps: 10
+    eval_every: -1
+  name: ecp_rope
