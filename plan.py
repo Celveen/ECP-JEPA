@@ -15,8 +15,8 @@ from einops import rearrange
 from omegaconf import OmegaConf, open_dict
 
 from env.venv import SubprocVectorEnv
-from custom_resolvers import replace_slash
-from preprocessor import Preprocessor
+from utils import custom_resolvers  # noqa: F401  # registers the OmegaConf resolvers
+from utils.preprocessor import Preprocessor
 from planning.evaluator import PlanEvaluator
 from planning.image_corruption import corrupt_obs_dict
 from utils import cfg_to_dict, seed

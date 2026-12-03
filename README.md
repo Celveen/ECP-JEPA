@@ -1,221 +1,215 @@
-# Execution-Conditioned Planning (ECP)
+<p align="right">
+  <a href="README.md"><img src="https://img.shields.io/badge/English-0969da?style=flat-square" alt="English (current)"></a>
+  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-6e7681?style=flat-square" alt="中文"></a>
+</p>
 
-ECP turns an episode's own execution history into a corrective signal for latent world-model MPC. Once the
-controller stalls, replanning from nearly the same state would minimize the same cost and repeat the failed
-actions. ECP prevents this with three parts:
+<div align="center">
 
-- **Stall detection.** The detector compares the net latent movement over the last `W` feedback steps with the
-  remaining latent distance to the goal, `r = sqrt(D(z_t, z_{t-W}) / D(z_t, z_g))`, and maps it to a stall
-  weight `w = clip((γ_hi - r) / (γ_hi - γ_lo), 0, 1)`.
-- **Stagnation memory S.** Stalled observations are stored for the episode. They add a compact-support
-  repulsive term `κ R_stall` to the planning objective. The term excludes the goal by construction (β < 1).
-- **Temporary goal reweighting P.** On a stall, the proprioceptive goal term is weighted `b` times for three
-  planning calls; each new stall renews the boost.
+# ECP: When World Models Stall
 
-ECP changes only the action objective: the encoder, predictor and optimizer are untouched. It works with frozen
-world models and with world models adapted online by AdaJEPA. With AdaJEPA, an optional loss gate delays the
-correction until the online prediction loss stops improving. Before the first intervention, ECP plans exactly
-like the native planner. The repository also contains the interaction-biased data generator (object-directed
-bias and Gaussian noise added to source actions) used to train the world models.
+**Execution-Conditioned Planning in Latent Space**
+
+[![Project Website](https://img.shields.io/badge/Project-Website-0b7a80.svg)](https://celveen.github.io/ECP-JEPA-Page/)
+[![Stall Playground](https://img.shields.io/badge/Try_it-Stall_Playground-b95b38.svg)](https://celveen.github.io/ECP-JEPA-Page/#playground)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+<img src="assets/overview.gif" width="100%" alt="ECP overview: native replanning stalls at an obstacle while ECP detects the stall, remembers it and escapes; paired PushObj, Maze, PushT and Rope rollouts play on the sides">
+
+</div>
+
+A latent world-model planner can keep choosing the same failing actions: replanning from nearly the same state
+minimizes the same cost, so the controller ends up in a closed-loop limit cycle, a **stall**. ECP turns the
+episode's own execution history into a corrective planning signal. It **detects stalls** from the net latent
+movement, **remembers stalled states** as a repulsive cost that never touches the goal, and **temporarily
+reweights the unfinished goal**. Only the action objective changes. The encoder, predictor and optimizer stay
+as they are, no parameters are learned, and ECP works with frozen and online-adapted (AdaJEPA) world models and
+with both gradient-descent (GD) and cross-entropy-method (CEM) planners.
+
+## Highlights
+
+- **PushObj: 43.7% → 72.3% (+28.6 pp)** with a frozen ResNet world model, ahead of online-adapting AdaJEPA
+  (69.4%). Combined with AdaJEPA, ECP reaches **77.7%**.
+- **PushT: 86.0% clean and 63.7% mean success over six visual shifts**, +7.4 pp over the strongest baseline.
+  ECP never lowers PushT success in any of the 28 combinations of checkpoint, update rule and visual shift.
+- **Maze and Rope.** On Maze, memory raises AdaJEPA success from 63.0% to 66.0% without losing a single native
+  success (72.7% → 78.0% on medium routes). On Rope, it cuts DINO-WM's final Chamfer distance by **30.2%**
+  (0.6865 → 0.4793) and lifts success from 55.0% to 71.7%.
+- **Zero learned parameters.** Until the first detected stall, ECP plans exactly like the native planner.
+
+## How ECP works
+
+<p align="center"><img src="assets/method.png" width="100%" alt="ECP framework: interaction-biased training, then online stall detection, stagnation memory and temporary goal reweighting around the world model's planner"></p>
+
+$$
+A_t^\ast=\arg\min_A\Big\{\,J_{\rm goal}(A;\alpha_t)\;+\;\kappa\,g_t\,\mathcal R^{\rm stall}_t(A)\Big\}
+$$
+
+1. **Detect a stall.** After every replan, compare the net latent movement over the last $W$ feedback steps
+   with the remaining distance to the goal, $r_t=\sqrt{D(z_t,z_{t-W})/D(z_t,z_g)}$. A small ratio gives a stall
+   weight $w_t=\mathrm{clip}\big((\gamma_{\rm hi}-r_t)/(\gamma_{\rm hi}-\gamma_{\rm lo}),0,1\big)$.
+2. **Remember stalled states (S).** Stalled observations join an episode memory. Each one adds a
+   compact-support kernel to $\mathcal R^{\rm stall}_t$ whose radius reaches only part of the way to the goal
+   ($\beta<1$), so the goal itself is never penalized.
+3. **Reweight the unfinished goal (P).** On pushing tasks, a stall boosts the proprioceptive goal term
+   $b$-fold for three planning calls; each new stall renews the boost.
+
+With an online-adapted world model, an optional **loss gate** ($g_t$) delays the correction until the
+prediction loss stops improving. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the mapping from
+each equation to the code.
+
+## Stall vs. escape
+
+Paired rollouts with the same start, goal, checkpoint and seed. The runs are identical until ECP detects the
+stall; trails show the last five replans.
+
+<p align="center"><img src="assets/rollouts.gif" width="100%" alt="Goal, native rollout and ECP rollout for PushObj, PushT, Maze and Rope"></p>
+
+### Try it in your browser
+
+The [Stall Playground](https://celveen.github.io/ECP-JEPA-Page/#playground) runs a native planner and an ECP
+planner side by side on a 2D toy task. Drag the start or the goal, draw your own walls, tune $\gamma$ and
+$\kappa$, and watch memory $S$ reshape the cost landscape until the agent escapes.
+
+<p align="center"><a href="https://celveen.github.io/ECP-JEPA-Page/#playground"><img src="assets/playground.gif" width="85%" alt="Stall Playground: the native planner stays pinned against a wall while ECP fills the stalled region with memory and reaches the goal"></a></p>
+
+## Results
+
+<table>
+<tr>
+<td width="56%" valign="top">
+
+Success (%) within 150 controls, averaged over seven
+PushObj shapes and six PushT visual shifts
+(50 tasks each). Baselines list GD / CEM.
+
+| Method | PushObj | PushT shifts |
+|---|:---:|:---:|
+| DINO-WM | 49.1 / 62.0 | 38.0 / 33.0 |
+| LeWM | 60.6 / 64.0 | 39.3 / 40.3 |
+| Frozen ResNet, released | 43.7 | 44.0 |
+| AdaJEPA, released | 69.4 | 56.3 |
+| **Ours (frozen)** | **72.3** | 55.7 |
+| **Ours (AdaJEPA)** | **77.7** | **63.7** |
+
+</td>
+<td width="44%" valign="top">
+<img src="assets/headline.png" width="100%" alt="PushObj success with base data, data augmentation, and data augmentation plus ECP for Frozen, LeWM and AdaJEPA">
+</td>
+</tr>
+</table>
+
+| Task | Metric | Native | With ECP |
+|---|---|:---:|:---:|
+| Maze (100 tasks, 5 held-out layouts) | Frozen / AdaJEPA success (%) | 48.0 / 63.0 | **50.0 / 66.0** |
+| Rope (fixed DINO-WM, 60 runs) | Final Chamfer distance ↓ | 0.6865 | **0.4793** |
+| | Success (%) | 55.0 | **71.7** |
 
 ## Repository structure
 
 ```
-plan.py                      planning / evaluation entry point (Hydra)
-train.py                     world-model training entry point (Hydra)
-conf/
-  ecp_pushobj.yaml           PushObj and PushT (ResNet world model, GD or CEM)
-  ecp_maze.yaml              multi-layout point maze (GD)
-  ecp_rope.yaml              rope (DINO-WM, CEM, one action = one push)
-  train_pushobj_bias16k.yaml world model for PushObj (shapes T, L, Z, +)
-  train_pushobj_T16k.yaml    world model for PushT (shape T)
-  train.yaml, encoder/ predictor/ decoder/ action_encoder/ proprio_encoder/ env/
-planning/
-  ecp.py                     ECP planner: detector, stagnation memory, goal reweighting, loss gate
-  rope_ecp.py                ECP for rope: push-wise feedback, chunked CEM, fixed-strength memory
-  adajepa_probe.py, adajepa.py, adajepa_mpc.py   per-sample MPC with an optional AdaJEPA update
-  mpc.py, gd.py, cem.py, objectives.py, evaluator.py, image_corruption.py
-models/ datasets/ env/ metrics/   world models, datasets, environments (PushT/PushObj, point maze, rope)
-scripts/
-  build_targets.py           PushObj / PushT evaluation targets as ordered chunks
-  run_targets.py             run native planning or ECP (frozen or AdaJEPA) over a target set
-  run_rope.py                rope targets and runs
-  gen_pushobj_dataset.py     interaction-biased training data
+ECP-JEPA/
+├── plan.py                     # planning / evaluation entry point (Hydra)
+├── train.py                    # world-model training entry point (Hydra)
+├── conf/                       # Hydra configs
+│   ├── ecp_pushobj.yaml            # ECP on PushObj and PushT (ResNet world model, GD or CEM)
+│   ├── ecp_maze.yaml               # ECP on the multi-layout point maze (GD)
+│   ├── ecp_rope.yaml               # ECP on rope (DINO-WM, CEM, one action = one push)
+│   ├── train_pushobj_bias16k.yaml  # world model for PushObj (shapes T, L, Z, +)
+│   ├── train_pushobj_T16k.yaml     # world model for PushT   (shape T)
+│   └── encoder/ predictor/ decoder/ action_encoder/ proprio_encoder/ env/
+├── planning/                   # planners
+│   ├── ecp.py                      # ECP planner: detector, memory S, reweighting P, loss gate
+│   ├── rope_ecp.py                 # ECP for rope: push-wise feedback, chunked CEM
+│   ├── adajepa*.py                 # within-episode online adaptation (AdaJEPA)
+│   ├── mpc.py gd.py cem.py         # MPC loop and action optimizers
+│   ├── objectives.py evaluator.py  # planning objective and evaluation
+│   └── image_corruption.py         # PushT visual shifts (blur, salt-and-pepper, dark)
+├── models/                     # encoders, ViT predictor, decoder, world model
+├── datasets/                   # PushT / PushObj, point-maze and deformable datasets
+├── env/                        # PushT / PushObj, point maze (MuJoCo) and rope (PyFleX) environments
+├── metrics/                    # image metrics (LPIPS)
+├── distributed_fn/             # multi-GPU training helpers
+├── utils/                      # shared helpers, observation preprocessor, OmegaConf resolvers
+├── scripts/
+│   ├── gen_pushobj_dataset.py      # interaction-biased training data
+│   ├── build_targets.py            # PushObj / PushT evaluation targets as ordered chunks
+│   ├── run_targets.py              # native planning or ECP (frozen or AdaJEPA) over a target set
+│   └── run_rope.py                 # rope targets and runs
+├── docs/
+│   ├── REPRODUCE.md                # full settings and commands for every experiment
+│   └── IMPLEMENTATION.md           # paper-to-code map, planner hierarchy
+└── assets/                     # README figures and animations
+    └── videos/                     # MP4 versions of the animations
 ```
 
-## Installation
+## Getting started
+
+> [!IMPORTANT]
+> **📌 See [docs/REPRODUCE.md](docs/REPRODUCE.md) for the detailed experimental settings.**
+
+### Installation
 
 ```bash
-pip install -r requirements.txt     # Python 3.10
+git clone https://github.com/Celveen/ECP-JEPA.git
+cd ECP-JEPA
+conda create -n ecp python=3.10 -y && conda activate ecp
+pip install -r requirements.txt
 ```
 
-- Install the `torch` / `torchvision` builds that match your CUDA driver.
-- The point maze needs the MuJoCo 2.1 binaries (`mujoco-py`). PushT/PushObj and rope do not.
-- Rope needs a PyFleX build with its `env.sh` sourced. The rope world model loads the DINOv2 ViT-S/14 encoder
-  through `torch.hub` (network access or a warm hub cache once).
-- Runs without a display need `SDL_VIDEODRIVER=dummy` (the run scripts set it).
+Install the `torch` / `torchvision` builds that match your CUDA driver. The point maze also needs MuJoCo 2.1
+and rope needs PyFleX (see [docs/REPRODUCE.md](docs/REPRODUCE.md#1-installation)).
 
-## Data and world models
+### Quick start
 
-Weights and datasets are not included. A checkpoint directory holds `hydra.yaml` (the training config, which
-defines the model and the environment) and `checkpoints/model_<epoch>.pth`.
-
-| | World model | Training | Evaluation targets |
-|---|---|---|---|
-| PushObj | ResNet-GeM encoder + Transformer predictor, `checkpoints/pushobj_bias_16k_e3_seed0`, epoch 3 | interaction-biased data, `conf/train_pushobj_bias16k.yaml` | 7 shapes x 50 targets from `data/pushobj_eval/val_<shape>/plan_targets.pkl` |
-| PushT | same architecture, `checkpoints/pushobj_T16k_bias_e3_seed0`, epoch 3 | interaction-biased data with shape T, `conf/train_pushobj_T16k.yaml` | 50 targets from `data/pushobj_eval/val_T/plan_targets.pkl` |
-| Maze | released AdaJEPA multi-layout maze checkpoint (SmallResNet), `latest` | none | 100 distance-controlled routes on held-out layouts of `data/diverse_maze` |
-| Rope | DINO-WM (frozen DINOv2 patch encoder, ViT predictor), `latest` | DINO-WM deformable data, rope only | 20 validation start states + the goal of the dataset's next 5 pushes |
-
-`data/pushobj_eval/` holds the PushObj / PushT evaluation segments released with AdaJEPA. The AdaJEPA and
-frozen baselines in the paper also use the world models released with AdaJEPA: `pushobj_shape_shift` for
-PushObj and `pusht_visual_shift` for PushT, both `latest`.
+Model weights and datasets are not included. Once a world-model checkpoint is available (see
+[Data and world models](docs/REPRODUCE.md#2-data-and-world-models)), build PushObj targets and compare native
+planning with ECP on the same tasks:
 
 ```bash
-# PushObj: interaction-biased data (bias b_c = 9 px, noise sigma_c = 10 px), then the world model
-python scripts/gen_pushobj_dataset.py --source data/pusht_noise --out-dir data/pushobj_bias_16k \
-    --shapes T,L,Z,+ --train-per-shape 4000 --val-per-shape 1000 \
-    --action-bias-px 9 --action-noise-px 10 --placement source
-python train.py --config-name train_pushobj_bias16k      # -> checkpoints/pushobj_bias_16k_e3_seed0
+# 1. 7 shapes x 50 targets, stored as ordered chunks
+python scripts/build_targets.py --name pushobj --seed 100 --n 50 --chunk 10
 
-# PushT
-python scripts/gen_pushobj_dataset.py --source data/pusht_noise --out-dir data/pushobj_T16k_bias \
-    --shapes T --train-per-shape 16000 --val-per-shape 1000 --max-draws 2 \
-    --action-bias-px 9 --action-noise-px 10 --placement source
-python train.py --config-name train_pushobj_T16k         # -> checkpoints/pushobj_T16k_bias_e3_seed0
-
-# Rope DINO-WM (2 GPUs)
-DATASET_DIR=<DATA> torchrun --standalone --nproc_per_node 2 train.py \
-    env=deformable_env env.kwargs.object_name=rope env.dataset.object_name=rope encoder=dino \
-    frameskip=1 num_hist=1 model.train_encoder=false training.straighten=False +training.eval_lpips=false \
-    training.epochs=100 training.batch_size=32 training.encoder_lr=1e-6 training.save_every_x_epoch=10 \
-    training.save_every_x_iterations=0 hydra.run.dir=checkpoints/rope_dino_h1_fs1_e100_seed0
-```
-
-The PushObj / PushT world models are trained for 3 epochs with the Temporal Straightening coefficient
-λ_TS = 0.01, effective batch 64 and bf16. The encoder uses Adam (lr 1e-5); the predictor and embedders use
-AdamW (lr 5e-4, weight decay 0.01).
-
-## Settings
-
-ECP settings shared by all tasks (config block `planner.ecp`):
-
-| Symbol | Meaning | Value | Key |
-|---|---|---|---|
-| κ | stagnation-memory strength | 2 (0 disables S) | `kappa` |
-| β | squared-radius fraction of the memory kernels | 0.25 | `beta` |
-| W | detection window (feedback steps) | 3 | `window` |
-| γ_lo, γ_hi | full-weight / zero-weight thresholds, γ_lo = γ_hi / 3 | per task, see below | `gamma_lo`, `gamma_hi` |
-| b | proprioceptive goal-weight multiplier | 10, for three planning calls (1 disables P) | `prop_boost`, `boost_replans: 2` |
-| W_g, τ_g | loss gate: window (replans) and relative-improvement threshold | 3, 0.05 | `gate_window`, `gate_theta` |
-| ε | numerical floor | 1e-12 | |
-
-**Default thresholds differ by task.** `conf/ecp_pushobj.yaml` defaults to the main PushObj setting
-(γ_lo / γ_hi = 0.15 / 0.45); the other tasks use 0.05 / 0.15:
-
-| | PushObj | PushT | Maze | Rope |
-|---|---|---|---|---|
-| Config | `ecp_pushobj` | `ecp_pushobj` | `ecp_maze` | `ecp_rope` |
-| γ_lo / γ_hi | **0.15 / 0.45** | **0.05 / 0.15** | 0.05 / 0.15 | 0.05 / 0.15 |
-| Overrides | none | `planner.ecp.gamma_lo=0.05 planner.ecp.gamma_hi=0.15` | none | none |
-| Components | S + P | S + P | S only (`prop_boost: 1`) | S only, unit memory weights |
-| Warm-up (first replan the detector may fire) | 10 replans | 10 replans | frozen: 7 replans; AdaJEPA: 4 | 5 pushes |
-| Activation | first stall | first stall | frozen: first stall; AdaJEPA: loss gate | first stall |
-| Planner | GD: 100 Adam steps, lr 0.1, cosine schedule; CEM: 200 samples, 30 elites, 10 iterations | as PushObj | GD as PushObj | CEM: 300 samples, 30 elites, 10 iterations |
-| Horizon / execution | 25 controls (5 model steps), execute 5 | same | same, each control repeated 4 times | 3 pushes planned per call, observe after every push |
-| Budget | 30 replans (150 controls) | same | 30 replans | 20 pushes |
-| Objective | terminal for the first 5 replans, then all frames (`staged`) | same | all frames | terminal |
-| Success | joint pusher/object position error < 20 px and angle error < π/9 | same | position error < 0.5 | Chamfer distance < 0.3 |
-| Tasks | 7 shapes x 50 targets (seed 100) | 50 targets x 7 visual conditions (seed 100) | 100 medium routes (block distance 6-9, seed 100) | 20 targets x seeds 99, 100, 101 |
-
-PushT visual conditions (Hydra overrides):
-
-| Condition | Overrides |
-|---|---|
-| clean | none |
-| blur | `ood_corruption=blur ood_level=2.0` |
-| salt-and-pepper | `ood_corruption=snp1 ood_level=0.01` |
-| dark | `ood_corruption=dark ood_level=0.9` |
-| red agent / red object / red goal | `++env_kwargs_override.agent_color=Red` / `++env_kwargs_override.color=Red` / `++env_kwargs_override.goal_color=Red` |
-
-With `paired_noise: true` (the default), the salt-and-pepper noise of every observation is keyed by the
-episode and the evaluator call. Native and ECP runs therefore see identical noise until their first different
-action.
-
-AdaJEPA (`planner.probe.mode=grad`) updates after every executed block. It takes one Adam step on the five most
-recent transition segments and adapts the last Transformer block, the final norm and the encoder head (lr 5e-4
-and 1e-5). Each episode starts from the offline checkpoint. `planner.probe.mode=none` keeps the world model
-frozen.
-
-## Running
-
-### PushObj
-
-```bash
-python scripts/build_targets.py --name pushobj --shapes I L square Z small_tee + T --seed 100 --n 50 --chunk 10
-
-CKPT=checkpoints/pushobj_bias_16k_e3_seed0
-for BASE in frozen adajepa; do
-  for METHOD in native ecp; do
-    python scripts/run_targets.py --targets data/targets/pushobj --ckpt $CKPT --epoch 3 \
-        --base $BASE --method $METHOD --gpus 0,1,2,3
-  done
+# 2. native planning and ECP with the same frozen world model
+for METHOD in native ecp; do
+  python scripts/run_targets.py --targets data/targets/pushobj --ckpt checkpoints/pushobj_bias_16k_e3_seed0 \
+      --epoch 3 --base frozen --method $METHOD --gpus 0
 done
 ```
 
-For CEM, add
-`--extra planner.sub_planner.target=planning.cem.CEMPlanner planner.sub_planner.opt_steps=10 --root eval_outputs/pushobj_cem`.
+Add `--max-episodes 1` for a smoke test and use `--base adajepa` for an online-adapted world model. Each chunk
+writes its success rate to `eval_outputs/pushobj/<base>_<method>/<chunk>/logs.json`, and `per_iter_logs.json`
+traces the stall ratio `ecp_r` and weight `ecp_w` at every replan.
 
-### PushT
-
-```bash
-python scripts/build_targets.py --name pusht --shapes T --seed 0 --n 50 --chunk 50
-
-CKPT=checkpoints/pushobj_T16k_bias_e3_seed0
-python scripts/run_targets.py --targets data/targets/pusht --ckpt $CKPT --epoch 3 --base adajepa --method ecp \
-    --gpus 0 --root eval_outputs/pusht_blur \
-    --extra planner.ecp.gamma_lo=0.05 planner.ecp.gamma_hi=0.15 ood_corruption=blur ood_level=2.0
-```
-
-Repeat the command for each base, method and visual condition, with a separate `--root` per condition. The
-50-target file used in the paper has SHA256 `1950b39e5d3ba13b30c14a435a400d84cd3fbe30138cdfed55e98b202d76277b`.
-
-### Maze
+ECP is one config block (`planner.ecp`), and each part can be toggled with a Hydra override:
 
 ```bash
-# frozen world model, first-stall activation
-python plan.py --config-name ecp_maze ckpt_base_path=/abs/path/to/maze_ckpt eval_data_path=/abs/path/to/diverse_maze \
-    hydra.run.dir=eval_outputs/maze/frozen_ecp
-# AdaJEPA, loss-gated activation
-python plan.py --config-name ecp_maze ckpt_base_path=/abs/path/to/maze_ckpt eval_data_path=/abs/path/to/diverse_maze \
-    planner.probe.mode=grad planner.ecp.activation=loss_gate planner.ecp.warmup=4 \
-    hydra.run.dir=eval_outputs/maze/adajepa_ecp
-# native planning: add planner.ecp.kappa=0
+planner.ecp.kappa=0               # no stagnation memory S
+planner.ecp.prop_boost=1          # no goal reweighting P
+planner.probe.mode=grad           # adapt the world model online (AdaJEPA); none keeps it frozen
+planner.ecp.activation=loss_gate  # with AdaJEPA: wait until the prediction loss plateaus
 ```
 
-### Rope
+## Citation
 
-```bash
-source $PYFLEX_ROOT/env.sh
-CKPT=/abs/path/to/checkpoints/rope_dino_h1_fs1_e100_seed0
+If you find this work useful, please cite:
 
-DATASET_DIR=<DATA> python scripts/run_rope.py targets --ckpt $CKPT --chunks 1 2 --gpu 0   # 20 targets
-python scripts/run_rope.py run --ckpt $CKPT --method ecp --seeds 99 100 101 --gpus 0,1,2,3
-python scripts/run_rope.py run --ckpt $CKPT --method native --seeds 99 100 101 --gpus 0,1,2,3
+```bibtex
+@misc{linECP,
+  title  = {When World Models Stall: Execution-Conditioned Planning in Latent Space},
+  author = {Lin, Chen and Wang, Hongwei and Tu, Yiyang and
+            Zhou, Jiacheng and Fang, Shuangkang and Li, Bin},
+  note   = {Manuscript}
+}
 ```
 
-Every target runs in its own process with its own live simulator. The environment seed is `seed * g + 1` and the
-planning seed `seed + g` for global target `g`.
+## Acknowledgements
 
-## Outputs
+This code builds on [DINO-WM](https://github.com/gaoyuezhou/dino_wm) (world model, environments, datasets and
+training) and follows the online adaptation and PushObj evaluation protocol of AdaJEPA. The point maze comes from
+[D4RL](https://github.com/Farama-Foundation/D4RL), the rope environment uses PyFleX, and the LPIPS metric is a
+PyTorch port of [LPIPS](https://github.com/richzhang/PerceptualSimilarity). We thank the authors for releasing
+their code.
 
-PushObj / PushT / Maze runs write to their `hydra.run.dir`:
+## License
 
-| File | Content |
-|---|---|
-| `logs.json` | final success rate (`final_eval/success_rate`) |
-| `final_eval_results.npz` | per-episode success and actions |
-| `per_iter_logs.json` | per replan: state, distances, success, stall ratio `ecp_r`, weight `ecp_w`, memory size, objective and penalty of the executed plan |
-| `ecp_episodes.jsonl` | per episode: first trigger, activation step, memory size |
-
-Rope runs write `rope_metrics.npz` (initial and per-push Chamfer distance, success, pushes) and `ecp_records.json`.
+This project is released under the [MIT License](LICENSE).
