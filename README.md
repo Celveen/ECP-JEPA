@@ -40,9 +40,9 @@ with both gradient-descent (GD) and cross-entropy-method (CEM) planners.
 
 <p align="center"><img src="assets/method.png" width="100%" alt="ECP framework: interaction-biased training, then online stall detection, stagnation memory and temporary goal reweighting around the world model's planner"></p>
 
-$$
+```math
 A_t^\ast=\arg\min_A\Big\{\,J_{\rm goal}(A;\alpha_t)\;+\;\kappa\,g_t\,\mathcal R^{\rm stall}_t(A)\Big\}
-$$
+```
 
 1. **Detect a stall.** After every replan, compare the net latent movement over the last $W$ feedback steps
    with the remaining distance to the goal, $r_t=\sqrt{D(z_t,z_{t-W})/D(z_t,z_g)}$. A small ratio gives a stall

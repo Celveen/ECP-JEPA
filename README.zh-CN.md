@@ -30,9 +30,9 @@
 
 <p align="center"><img src="assets/method.png" width="100%" alt="ECP 框架：交互偏置训练数据，以及围绕世界模型规划器的在线停滞检测、停滞记忆与临时目标重加权"></p>
 
-$$
+```math
 A_t^\ast=\arg\min_A\Big\{\,J_{\rm goal}(A;\alpha_t)\;+\;\kappa\,g_t\,\mathcal R^{\rm stall}_t(A)\Big\}
-$$
+```
 
 1. **检测停滞**：每次重规划后，比较最近 $W$ 个反馈步内的潜在净位移与到目标的剩余距离，$r_t=\sqrt{D(z_t,z_{t-W})/D(z_t,z_g)}$。比值越小越可能是停滞，并据此得到停滞权重 $w_t=\mathrm{clip}\big((\gamma_{\rm hi}-r_t)/(\gamma_{\rm hi}-\gamma_{\rm lo}),0,1\big)$。
 2. **记住停滞状态（S）**：停滞时的观测加入回合记忆，每条记忆在 $\mathcal R^{\rm stall}_t$ 中贡献一个紧支撑核。核的半径只覆盖到目标距离的一部分（$\beta<1$），因此目标本身永远不会受到惩罚。
