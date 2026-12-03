@@ -9,8 +9,8 @@
 
 **Execution-Conditioned Planning in Latent Space**
 
-[![Project Website](https://img.shields.io/badge/Project-Website-0b7a80.svg)](https://celveen.github.io/ECP-JEPA-Page/)
-[![Stall Playground](https://img.shields.io/badge/Try_it-Stall_Playground-b95b38.svg)](https://celveen.github.io/ECP-JEPA-Page/#playground)
+[![Project Website](https://img.shields.io/badge/Project-Website-0b7a80.svg)](https://ecp-jepa.github.io/)
+[![Stall Playground](https://img.shields.io/badge/Try_it-Stall_Playground-b95b38.svg)](https://ecp-jepa.github.io/#playground)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -140,7 +140,7 @@ stall; trails show the last five replans.
 
 ### Try it in your browser
 
-The [Stall Playground](https://celveen.github.io/ECP-JEPA-Page/#playground) runs a native planner and an ECP
+The [Stall Playground](https://ecp-jepa.github.io/#playground) runs a native planner and an ECP
 planner side by side on a 2D toy task. Drag the start or the goal, draw your own walls, tune $\gamma$ and
 $\kappa$, and watch memory $S$ reshape the cost landscape until the agent escapes.
 

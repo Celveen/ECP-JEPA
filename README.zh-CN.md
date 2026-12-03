@@ -9,8 +9,8 @@
 
 **潜在空间中的执行条件化规划（Execution-Conditioned Planning）**
 
-[![Project Website](https://img.shields.io/badge/Project-Website-0b7a80.svg)](https://celveen.github.io/ECP-JEPA-Page/)
-[![Stall Playground](https://img.shields.io/badge/Try_it-Stall_Playground-b95b38.svg)](https://celveen.github.io/ECP-JEPA-Page/#playground)
+[![Project Website](https://img.shields.io/badge/Project-Website-0b7a80.svg)](https://ecp-jepa.github.io/)
+[![Stall Playground](https://img.shields.io/badge/Try_it-Stall_Playground-b95b38.svg)](https://ecp-jepa.github.io/#playground)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -121,7 +121,7 @@ ECP-JEPA/
 
 ### 在浏览器中体验
 
-[Stall Playground](https://celveen.github.io/ECP-JEPA-Page/#playground) 在一个二维玩具任务上并排运行原生规划器与 ECP 规划器。你可以拖动起点或目标、自己画墙、调节 $\gamma$ 与 $\kappa$，观察记忆 $S$ 如何改变代价地形，直到智能体绕出困境。
+[Stall Playground](https://ecp-jepa.github.io/#playground) 在一个二维玩具任务上并排运行原生规划器与 ECP 规划器。你可以拖动起点或目标、自己画墙、调节 $\gamma$ 与 $\kappa$，观察记忆 $S$ 如何改变代价地形，直到智能体绕出困境。
 
 ## 引用
 
