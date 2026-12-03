@@ -13,8 +13,6 @@
 [![Stall Playground](https://img.shields.io/badge/Try_it-Stall_Playground-b95b38.svg)](https://celveen.github.io/ECP-JEPA-Page/#playground)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-<img src="assets/overview.gif" width="100%" alt="ECP overview: native replanning stalls at an obstacle while ECP detects the stall, remembers it and escapes; paired PushObj, Maze, PushT and Rope rollouts play on the sides">
-
 </div>
 
 A latent world-model planner can keep choosing the same failing actions: replanning from nearly the same state
@@ -64,19 +62,15 @@ stall; trails show the last five replans.
 
 <p align="center"><img src="assets/rollouts.gif" width="100%" alt="Goal, native rollout and ECP rollout for PushObj, PushT, Maze and Rope"></p>
 
+[Watch the overview video](assets/videos/overview.mp4).
+
 ### Try it in your browser
 
 The [Stall Playground](https://celveen.github.io/ECP-JEPA-Page/#playground) runs a native planner and an ECP
 planner side by side on a 2D toy task. Drag the start or the goal, draw your own walls, tune $\gamma$ and
 $\kappa$, and watch memory $S$ reshape the cost landscape until the agent escapes.
 
-<p align="center"><a href="https://celveen.github.io/ECP-JEPA-Page/#playground"><img src="assets/playground.gif" width="85%" alt="Stall Playground: the native planner stays pinned against a wall while ECP fills the stalled region with memory and reaches the goal"></a></p>
-
 ## Results
-
-<table>
-<tr>
-<td width="56%" valign="top">
 
 Success (%) within 150 controls, averaged over seven
 PushObj shapes and six PushT visual shifts
@@ -91,12 +85,7 @@ PushObj shapes and six PushT visual shifts
 | **Ours (frozen)** | **72.3** | 55.7 |
 | **Ours (AdaJEPA)** | **77.7** | **63.7** |
 
-</td>
-<td width="44%" valign="top">
-<img src="assets/headline.png" width="100%" alt="PushObj success with base data, data augmentation, and data augmentation plus ECP for Frozen, LeWM and AdaJEPA">
-</td>
-</tr>
-</table>
+[View the PushObj comparison chart](assets/headline.png).
 
 | Task | Metric | Native | With ECP |
 |---|---|:---:|:---:|

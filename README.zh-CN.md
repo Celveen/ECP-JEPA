@@ -13,8 +13,6 @@
 [![Stall Playground](https://img.shields.io/badge/Try_it-Stall_Playground-b95b38.svg)](https://celveen.github.io/ECP-JEPA-Page/#playground)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-<img src="assets/overview.gif" width="100%" alt="ECP 概览动画：原生重规划在障碍物前停滞，ECP 检测到停滞、记住停滞状态并成功绕出；两侧播放 PushObj、Maze、PushT 与 Rope 的配对 rollout">
-
 </div>
 
 基于潜在世界模型的规划器可能反复选择同样失败的动作：从几乎相同的状态重新规划，最小化的是同一个代价，控制器于是陷入闭环极限环，即**停滞（stall）**。ECP 把回合自身的执行历史变成纠正规划的信号：它根据潜在空间中的净位移**检测停滞**，把停滞状态**记入记忆**并转化为一项永远不会作用到目标上的排斥代价，同时**临时提高尚未完成的目标项的权重**。ECP 只修改动作目标函数，编码器、预测器与优化器保持不变，也不引入任何可学习参数；它同时适用于冻结的和在线自适应（AdaJEPA）的世界模型，以及梯度下降（GD）和交叉熵方法（CEM）规划器。
@@ -46,17 +44,13 @@ A_t^\ast=\arg\min_A\Big\{\,J_{\rm goal}(A;\alpha_t)\;+\;\kappa\,g_t\,\mathcal R^
 
 <p align="center"><img src="assets/rollouts.gif" width="100%" alt="PushObj、PushT、Maze 与 Rope 的目标、原生 rollout 和 ECP rollout"></p>
 
+[观看概览视频](assets/videos/overview.mp4)。
+
 ### 在浏览器中体验
 
 [Stall Playground](https://celveen.github.io/ECP-JEPA-Page/#playground) 在一个二维玩具任务上并排运行原生规划器与 ECP 规划器。你可以拖动起点或目标、自己画墙、调节 $\gamma$ 与 $\kappa$，观察记忆 $S$ 如何改变代价地形，直到智能体绕出困境。
 
-<p align="center"><a href="https://celveen.github.io/ECP-JEPA-Page/#playground"><img src="assets/playground.gif" width="85%" alt="Stall Playground：原生规划器一直卡在墙前，ECP 用记忆填满停滞区域后到达目标"></a></p>
-
 ## 实验结果
-
-<table>
-<tr>
-<td width="56%" valign="top">
 
 150 次控制内的成功率（%），分别为七种 PushObj 形状与六种 PushT 视觉变化的平均值（每种 50 个任务）。基线格式为 GD / CEM。
 
@@ -69,12 +63,7 @@ A_t^\ast=\arg\min_A\Big\{\,J_{\rm goal}(A;\alpha_t)\;+\;\kappa\,g_t\,\mathcal R^
 | **Ours（冻结）** | **72.3** | 55.7 |
 | **Ours（AdaJEPA）** | **77.7** | **63.7** |
 
-</td>
-<td width="44%" valign="top">
-<img src="assets/headline.png" width="100%" alt="Frozen、LeWM 与 AdaJEPA 在基础数据、数据增强、数据增强 + ECP 三种设置下的 PushObj 成功率">
-</td>
-</tr>
-</table>
+[查看 PushObj 对比图](assets/headline.png)。
 
 | 任务 | 指标 | 原生 | ECP |
 |---|---|:---:|:---:|
