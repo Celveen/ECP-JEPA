@@ -17,13 +17,6 @@
 
 基于潜在世界模型的规划器可能反复选择同样失败的动作：从几乎相同的状态重新规划，最小化的是同一个代价，控制器于是陷入闭环极限环，即**停滞（stall）**。ECP 把回合自身的执行历史变成纠正规划的信号：它根据潜在空间中的净位移**检测停滞**，把停滞状态**记入记忆**并转化为一项永远不会作用到目标上的排斥代价，同时**临时提高尚未完成的目标项的权重**。ECP 只修改动作目标函数，编码器、预测器与优化器保持不变，也不引入任何可学习参数；它同时适用于冻结的和在线自适应（AdaJEPA）的世界模型，以及梯度下降（GD）和交叉熵方法（CEM）规划器。
 
-## 主要亮点
-
-- **PushObj：成功率从 43.7% 提升到 72.3%（+28.6 个百分点）**，使用冻结的 ResNet 世界模型，超过在线自适应的 AdaJEPA（69.4%）；与 AdaJEPA 结合后达到 **77.7%**。
-- **PushT：无扰动成功率 86.0%，六种视觉变化下平均 63.7%**，比最强基线高 7.4 个百分点；在检查点、更新方式与视觉变化的全部 28 种组合中，ECP 从未降低 PushT 成功率。
-- **Maze 与 Rope**：在 Maze 上，停滞记忆把 AdaJEPA 的成功率从 63.0% 提升到 66.0%，且没有让任何一个原本成功的任务失败（medium 路线上为 72.7% → 78.0%）；在 Rope 上，DINO-WM 的最终 Chamfer 距离降低 **30.2%**（0.6865 → 0.4793），成功率从 55.0% 提升到 71.7%。
-- **零可学习参数**：在第一次检测到停滞之前，ECP 与原生规划器完全一致。
-
 ## 方法概览
 
 <p align="center"><img src="assets/method.png" width="100%" alt="ECP 框架：交互偏置训练数据，以及围绕世界模型规划器的在线停滞检测、停滞记忆与临时目标重加权"></p>
@@ -37,77 +30,6 @@ A_t^\ast=\arg\min_A\Big\{\,J_{\rm goal}(A;\alpha_t)\;+\;\kappa\,g_t\,\mathcal R^
 3. **重加权未完成的目标（P）**：在推动类任务中，一次停滞会把本体感知目标项的权重提高 $b$ 倍，持续三次规划调用；每次新的停滞都会重新开始计时。
 
 当世界模型在线自适应时，可选的**损失门控**（$g_t$）会等到预测损失不再下降后再启动纠正。各公式与代码的对应关系见 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)（英文）。
-
-## 停滞与逃脱
-
-以下配对 rollout 使用相同的起点、目标、检查点与随机种子。两次运行在 ECP 检测到停滞之前完全相同；轨迹线只保留最近五次重规划。
-
-<p align="center"><img src="assets/rollouts.gif" width="100%" alt="PushObj、PushT、Maze 与 Rope 的目标、原生 rollout 和 ECP rollout"></p>
-
-[观看概览视频](assets/videos/overview.mp4)。
-
-### 在浏览器中体验
-
-[Stall Playground](https://celveen.github.io/ECP-JEPA-Page/#playground) 在一个二维玩具任务上并排运行原生规划器与 ECP 规划器。你可以拖动起点或目标、自己画墙、调节 $\gamma$ 与 $\kappa$，观察记忆 $S$ 如何改变代价地形，直到智能体绕出困境。
-
-## 实验结果
-
-150 次控制内的成功率（%），分别为七种 PushObj 形状与六种 PushT 视觉变化的平均值（每种 50 个任务）。基线格式为 GD / CEM。
-
-| 方法 | PushObj | PushT 视觉变化 |
-|---|:---:|:---:|
-| DINO-WM | 49.1 / 62.0 | 38.0 / 33.0 |
-| LeWM | 60.6 / 64.0 | 39.3 / 40.3 |
-| 冻结 ResNet（官方权重） | 43.7 | 44.0 |
-| AdaJEPA（官方权重） | 69.4 | 56.3 |
-| **Ours（冻结）** | **72.3** | 55.7 |
-| **Ours（AdaJEPA）** | **77.7** | **63.7** |
-
-[查看 PushObj 对比图](assets/headline.png)。
-
-| 任务 | 指标 | 原生 | ECP |
-|---|---|:---:|:---:|
-| Maze（100 个任务，5 个留出布局） | 冻结 / AdaJEPA 成功率（%） | 48.0 / 63.0 | **50.0 / 66.0** |
-| Rope（固定 DINO-WM，60 次运行） | 最终 Chamfer 距离 ↓ | 0.6865 | **0.4793** |
-| | 成功率（%） | 55.0 | **71.7** |
-
-## 仓库结构
-
-```
-ECP-JEPA/
-├── plan.py                     # 规划 / 评估入口（Hydra）
-├── train.py                    # 世界模型训练入口（Hydra）
-├── conf/                       # Hydra 配置
-│   ├── ecp_pushobj.yaml            # PushObj 与 PushT 上的 ECP（ResNet 世界模型，GD 或 CEM）
-│   ├── ecp_maze.yaml               # 多布局点迷宫上的 ECP（GD）
-│   ├── ecp_rope.yaml               # Rope 上的 ECP（DINO-WM，CEM，一个动作 = 一次推动）
-│   ├── train_pushobj_bias16k.yaml  # PushObj 世界模型（T、L、Z、+ 形状）
-│   ├── train_pushobj_T16k.yaml     # PushT 世界模型（T 形状）
-│   └── encoder/ predictor/ decoder/ action_encoder/ proprio_encoder/ env/
-├── planning/                   # 规划器
-│   ├── ecp.py                      # ECP 规划器：停滞检测、记忆 S、重加权 P、损失门控
-│   ├── rope_ecp.py                 # Rope 版 ECP：逐次推动反馈、分块 CEM
-│   ├── adajepa*.py                 # 回合内在线自适应（AdaJEPA）
-│   ├── mpc.py gd.py cem.py         # MPC 循环与动作优化器
-│   ├── objectives.py evaluator.py  # 规划目标与评估
-│   └── image_corruption.py         # PushT 视觉变化（模糊、椒盐噪声、变暗）
-├── models/                     # 编码器、ViT 预测器、解码器、世界模型
-├── datasets/                   # PushT / PushObj、点迷宫与可变形物体数据集
-├── env/                        # PushT / PushObj、点迷宫（MuJoCo）与 Rope（PyFleX）环境
-├── metrics/                    # 图像指标（LPIPS）
-├── distributed_fn/             # 多 GPU 训练辅助工具
-├── utils/                      # 通用工具、观测预处理器、OmegaConf 解析器
-├── scripts/
-│   ├── gen_pushobj_dataset.py      # 生成交互偏置训练数据
-│   ├── build_targets.py            # 以有序分块形式构建 PushObj / PushT 评估目标
-│   ├── run_targets.py              # 在目标集上运行原生规划或 ECP（冻结或 AdaJEPA）
-│   └── run_rope.py                 # Rope 目标构建与运行
-├── docs/
-│   ├── REPRODUCE.md                # 每个实验的完整设置与命令（另有中文版）
-│   └── IMPLEMENTATION.md           # 论文与代码的对应关系、规划器层级
-└── assets/                     # README 图片与动画
-    └── videos/                     # 动画的 MP4 版本
-```
 
 ## 快速开始
 
@@ -150,6 +72,56 @@ planner.ecp.prop_boost=1          # 关闭目标重加权 P
 planner.probe.mode=grad           # 在线自适应世界模型（AdaJEPA）；none 为冻结
 planner.ecp.activation=loss_gate  # 配合 AdaJEPA：等预测损失进入平台期后再启动
 ```
+
+## 仓库结构
+
+```
+ECP-JEPA/
+├── plan.py                     # 规划 / 评估入口（Hydra）
+├── train.py                    # 世界模型训练入口（Hydra）
+├── conf/                       # Hydra 配置
+│   ├── ecp_pushobj.yaml            # PushObj 与 PushT 上的 ECP（ResNet 世界模型，GD 或 CEM）
+│   ├── ecp_maze.yaml               # 多布局点迷宫上的 ECP（GD）
+│   ├── ecp_rope.yaml               # Rope 上的 ECP（DINO-WM，CEM，一个动作 = 一次推动）
+│   ├── train_pushobj_bias16k.yaml  # PushObj 世界模型（T、L、Z、+ 形状）
+│   ├── train_pushobj_T16k.yaml     # PushT 世界模型（T 形状）
+│   └── encoder/ predictor/ decoder/ action_encoder/ proprio_encoder/ env/
+├── planning/                   # 规划器
+│   ├── ecp.py                      # ECP 规划器：停滞检测、记忆 S、重加权 P、损失门控
+│   ├── rope_ecp.py                 # Rope 版 ECP：逐次推动反馈、分块 CEM
+│   ├── adajepa*.py                 # 回合内在线自适应（AdaJEPA）
+│   ├── mpc.py gd.py cem.py         # MPC 循环与动作优化器
+│   ├── objectives.py evaluator.py  # 规划目标与评估
+│   └── image_corruption.py         # PushT 视觉变化（模糊、椒盐噪声、变暗）
+├── models/                     # 编码器、ViT 预测器、解码器、世界模型
+├── datasets/                   # PushT / PushObj、点迷宫与可变形物体数据集
+├── env/                        # PushT / PushObj、点迷宫（MuJoCo）与 Rope（PyFleX）环境
+├── metrics/                    # 图像指标（LPIPS）
+├── distributed_fn/             # 多 GPU 训练辅助工具
+├── utils/                      # 通用工具、观测预处理器、OmegaConf 解析器
+├── scripts/
+│   ├── gen_pushobj_dataset.py      # 生成交互偏置训练数据
+│   ├── build_targets.py            # 以有序分块形式构建 PushObj / PushT 评估目标
+│   ├── run_targets.py              # 在目标集上运行原生规划或 ECP（冻结或 AdaJEPA）
+│   └── run_rope.py                 # Rope 目标构建与运行
+├── docs/
+│   ├── REPRODUCE.md                # 每个实验的完整设置与命令（另有中文版）
+│   └── IMPLEMENTATION.md           # 论文与代码的对应关系、规划器层级
+└── assets/                     # README 图片与动画
+    └── videos/                     # 动画的 MP4 版本
+```
+
+## 停滞与逃脱
+
+以下配对 rollout 使用相同的起点、目标、检查点与随机种子。两次运行在 ECP 检测到停滞之前完全相同；轨迹线只保留最近五次重规划。
+
+<p align="center"><img src="assets/rollouts.gif" width="100%" alt="PushObj、PushT、Maze 与 Rope 的目标、原生 rollout 和 ECP rollout"></p>
+
+[观看概览视频](assets/videos/overview.mp4)。
+
+### 在浏览器中体验
+
+[Stall Playground](https://celveen.github.io/ECP-JEPA-Page/#playground) 在一个二维玩具任务上并排运行原生规划器与 ECP 规划器。你可以拖动起点或目标、自己画墙、调节 $\gamma$ 与 $\kappa$，观察记忆 $S$ 如何改变代价地形，直到智能体绕出困境。
 
 ## 引用
 
